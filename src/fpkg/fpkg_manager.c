@@ -920,14 +920,32 @@ static void complete_resume_gate_request(struct power_monitor_state *monitor,
     monitor->completion_bits = 0;
 }
 
+/*
+ * PS5 payload SDK v0.45 retains the security-flags address and generic
+ * kernel_copyin/out primitives, but no longer declares kernel_get/set_secflags.
+ */
+static int kstuff_get_secflags(uint32_t *flags)
+{
+    if(!flags || !KERNEL_ADDRESS_SECURITY_FLAGS)
+        return -1;
+    return kernel_copyout(KERNEL_ADDRESS_SECURITY_FLAGS, flags, sizeof(*flags));
+}
+
+static int kstuff_set_secflags(uint32_t flags)
+{
+    if(!KERNEL_ADDRESS_SECURITY_FLAGS)
+        return -1;
+    return kernel_copyin(&flags, KERNEL_ADDRESS_SECURITY_FLAGS, sizeof(flags));
+}
+
 static int restore_sleep_security_flag(struct power_monitor_state *monitor)
 {
     if(!monitor->security_flag_restore_pending)
         return 0;
     uint32_t flags = 0;
-    if(kernel_get_secflags(&flags) ||
+    if(kstuff_get_secflags(&flags) ||
        ((flags & FPKG_SLEEP_SECURITY_FLAG) == 0 &&
-        kernel_set_secflags(flags | FPKG_SLEEP_SECURITY_FLAG)))
+        kstuff_set_secflags(flags | FPKG_SLEEP_SECURITY_FLAG)))
     {
         klog_printf("kstuff-ng: fpkg-resume: [!] security_flags bit 0x04 restore failed; reboot required\n");
         return -1;
@@ -940,7 +958,7 @@ static int restore_sleep_security_flag(struct power_monitor_state *monitor)
 static int clear_sleep_security_flag(struct power_monitor_state *monitor)
 {
     uint32_t flags = 0;
-    if(!KERNEL_ADDRESS_SECURITY_FLAGS || kernel_get_secflags(&flags))
+    if(!KERNEL_ADDRESS_SECURITY_FLAGS || kstuff_get_secflags(&flags))
     {
         klog_printf("kstuff-ng: fpkg-resume: [!] security_flags unavailable; denying suspend\n");
         return -1;
@@ -948,7 +966,7 @@ static int clear_sleep_security_flag(struct power_monitor_state *monitor)
     if((flags & FPKG_SLEEP_SECURITY_FLAG) == 0)
         return 0;
     monitor->security_flag_restore_pending = 1;
-    if(kernel_set_secflags(flags & ~FPKG_SLEEP_SECURITY_FLAG))
+    if(kstuff_set_secflags(flags & ~FPKG_SLEEP_SECURITY_FLAG))
     {
         klog_printf("kstuff-ng: fpkg-resume: [!] security_flags bit 0x04 clear failed; denying suspend\n");
         (void)restore_sleep_security_flag(monitor);
