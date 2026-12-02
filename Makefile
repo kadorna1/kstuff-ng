@@ -13,7 +13,9 @@ CFLAGS += -MMD -MP
 FPKG_FW_14_PLUS ?= 0
 FPKG_RESUME_TIMEOUT_US ?= 60000000
 KSTUFF_OBS ?= 0
-CPPFLAGS += -Iinclude -Isrc/core -Isrc/gdb_stub -Isrc/uelf -Isrc/ldr -Isrc/fpkg -DPS5KEK -DKSTUFF_OBS=$(KSTUFF_OBS) -DFPKG_ENABLE_FW_14_PLUS=$(FPKG_FW_14_PLUS) -DFPKG_RESUME_TIMEOUT_US=$(FPKG_RESUME_TIMEOUT_US)
+PS5_HOMEBREW := $(PS5_PAYLOAD_SDK)/target/user/homebrew
+CPPFLAGS += -Iinclude -Isrc/core -Isrc/gdb_stub -Isrc/uelf -Isrc/ldr -Isrc/fpkg -I$(PS5_HOMEBREW)/include -DPS5KEK -DKSTUFF_OBS=$(KSTUFF_OBS) -DFPKG_ENABLE_FW_14_PLUS=$(FPKG_FW_14_PLUS) -DFPKG_RESUME_TIMEOUT_US=$(FPKG_RESUME_TIMEOUT_US)
+LDFLAGS += -L$(PS5_HOMEBREW)/lib
 
 ifneq ($(filter $(KSTUFF_OBS),0 1),$(KSTUFF_OBS))
 $(error KSTUFF_OBS must be 0 or 1)
@@ -71,7 +73,7 @@ LDLIBS := -lkernel \
 all: kstuff.elf
 
 kstuff.elf: $(OBJS) $(FREESTANDING) $(FPKG_EMBED_OBJ) $(FPKG_WRITE_OBJ) Makefile
-	$(CC) -o $@ $(OBJS) $(FREESTANDING) $(FPKG_EMBED_OBJ) $(FPKG_WRITE_OBJ) $(LDLIBS) -Wl,-s
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(FREESTANDING) $(FPKG_EMBED_OBJ) $(FPKG_WRITE_OBJ) $(LDLIBS) -Wl,-s
 
 %.o: %.c $(BUILD_CONFIG)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
