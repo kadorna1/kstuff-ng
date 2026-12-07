@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <ps5/kernel.h>
+#include <ps5/iommu.h>
 
 #include "utils.h"
 #include "krw_lock.h"
@@ -879,7 +880,7 @@ static void complete_resume_gate_request(struct power_monitor_state *monitor,
     monitor->completion_bits = 0;
 }
 
-/* PS5 Payload SDK v0.45 exposes generic kernel copy helpers only. */
+/* Use the SDK IOMMU copy helper for security flags on firmware 7.00+. */
 static int kstuff_get_secflags(uint32_t *flags)
 {
     if(!flags || !KERNEL_ADDRESS_SECURITY_FLAGS)
@@ -891,7 +892,9 @@ static int kstuff_set_secflags(uint32_t flags)
 {
     if(!KERNEL_ADDRESS_SECURITY_FLAGS)
         return -1;
-    return kernel_copyin(&flags, KERNEL_ADDRESS_SECURITY_FLAGS, sizeof(flags));
+    if(kernel_get_fw_version() < 0x7000000)
+        return kernel_copyin(&flags, KERNEL_ADDRESS_SECURITY_FLAGS, sizeof(flags));
+    return kernel_iommu_copyin(&flags, KERNEL_ADDRESS_SECURITY_FLAGS, sizeof(flags));
 }
 
 static int restore_sleep_security_flag(struct power_monitor_state *monitor)
